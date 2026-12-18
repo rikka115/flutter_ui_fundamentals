@@ -23,7 +23,8 @@ import 'services/profile_service.dart';
 import 'services/rls_security_test.dart';
 
 const String studentName = 'Kadek Rica Cahyani';
-const String studentNim = '2415051026';
+const String studentId = '2415051026';
+const String studentNim = studentId;
 const Color _royalBlue = Color(0xFF1D4ED8);
 const Color _skyBlue = Color(0xFF3B82F6);
 const Color _pageBackground = Color(0xFFF3F6FC);
@@ -319,7 +320,7 @@ class StudentHeader extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'NIM: $studentNim  •  Pendidikan Teknik Informatika',
+                    'NIM: $studentId  •  Pendidikan Teknik Informatika',
                     style: const TextStyle(color: Colors.white70, fontSize: 12),
                   ),
                 ],
@@ -332,12 +333,39 @@ class StudentHeader extends StatelessWidget {
   }
 }
 
-class HomePage extends StatelessWidget {
+class HomePage extends StatefulWidget {
   const HomePage({super.key});
+
+  @override
+  State<HomePage> createState() => _HomePageState();
+}
+
+class _HomePageState extends State<HomePage> {
+  // Tahap 1: Contoh Local State sederhana menggunakan setState()
+  bool _showCourseSummary = false;
+
+  void _toggleCourseSummary() {
+    setState(() {
+      _showCourseSummary = !_showCourseSummary;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<CourseProvider>();
+    final int totalCredits = provider.courses.fold(
+      0,
+      (sum, course) => sum + course.credits,
+    );
+    final int activeCount = provider.courses
+        .where((c) => c.status.toLowerCase() == 'active')
+        .length;
+    final int doneCount = provider.courses
+        .where((c) => c.status.toLowerCase() == 'done')
+        .length;
+    final int plannedCount = provider.courses
+        .where((c) => c.status.toLowerCase() == 'planned')
+        .length;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Dashboard')),
@@ -423,6 +451,135 @@ class HomePage extends StatelessWidget {
                     icon: Icons.cloud_done,
                   ),
                 ],
+              ),
+              const SizedBox(height: 16),
+              // Tahap 1: Widget dengan Local State (show/hide ringkasan detail course)
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 40,
+                            height: 40,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFEFF6FF),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Icon(
+                              _showCourseSummary
+                                  ? Icons.visibility_rounded
+                                  : Icons.visibility_off_outlined,
+                              size: 20,
+                              color: _royalBlue,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Ringkasan Detail Course',
+                                  style: Theme.of(context).textTheme.titleMedium
+                                      ?.copyWith(
+                                        color: const Color(0xFF1E3A8A),
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                ),
+                                Text(
+                                  'Local State • setState()',
+                                  style: Theme.of(context).textTheme.labelSmall
+                                      ?.copyWith(
+                                        color: Theme.of(
+                                          context,
+                                        ).colorScheme.onSurfaceVariant,
+                                      ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: _toggleCourseSummary,
+                            icon: Icon(
+                              _showCourseSummary
+                                  ? Icons.expand_less_rounded
+                                  : Icons.expand_more_rounded,
+                              size: 18,
+                            ),
+                            label: Text(
+                              _showCourseSummary ? 'Sembunyikan' : 'Tampilkan',
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(0, 38),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 8,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (_showCourseSummary) ...[
+                        const SizedBox(height: 14),
+                        const Divider(height: 1, color: Color(0xFFDBEAFE)),
+                        const SizedBox(height: 14),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            Chip(
+                              label: Text('Total SKS: $totalCredits'),
+                              backgroundColor: const Color(0xFFEFF6FF),
+                              side: BorderSide.none,
+                            ),
+                            Chip(
+                              label: Text('Active: $activeCount'),
+                              backgroundColor: const Color(0xFFDCFCE7),
+                              side: BorderSide.none,
+                            ),
+                            Chip(
+                              label: Text('Done: $doneCount'),
+                              backgroundColor: const Color(0xFFDBEAFE),
+                              side: BorderSide.none,
+                            ),
+                            Chip(
+                              label: Text('Planned: $plannedCount'),
+                              backgroundColor: const Color(0xFFFEF3C7),
+                              side: BorderSide.none,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          'Mahasiswa: $studentName ($studentId)\n'
+                          'Detail ringkasan ini hanya mengatur visibilitas di halaman ini menggunakan local state setState().',
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
+                                height: 1.45,
+                              ),
+                        ),
+                      ] else ...[
+                        const SizedBox(height: 10),
+                        Text(
+                          'Tekan tombol Tampilkan untuk melihat ringkasan detail SKS dan status course.',
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
+                              ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
               ),
               const SizedBox(height: 24),
               Text(
@@ -575,7 +732,7 @@ class ProfilePage extends StatefulWidget {
 class _ProfilePageState extends State<ProfilePage> {
   final formKey = GlobalKey<FormState>();
   final nameController = TextEditingController(text: studentName);
-  final nimController = TextEditingController(text: studentNim);
+  final nimController = TextEditingController(text: studentId);
   final feedbackController = TextEditingController();
 
   bool isSubmitting = false;

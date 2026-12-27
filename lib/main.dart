@@ -346,11 +346,9 @@ class _HomePageState extends State<HomePage> {
   // Tahap 1: Contoh Local State sederhana menggunakan setState()
   bool _showCourseSummary = false;
 
-  // Tahap 3: Single Source of Truth untuk state favorites sepenuhnya di parent
-  // Child widget (CourseSummary, CourseList, CourseCard) tidak menyimpan salinan state
-  final Set<String> _favorites = {};
-
-  Set<String> get _readOnlyFavorites => Set<String>.unmodifiable(_favorites);
+  // Tahap 4: ValueNotifier sebagai pengelola state favorit tanpa setState()
+  final ValueNotifier<Set<String>> _favoritesNotifier =
+      ValueNotifier<Set<String>>({});
 
   static const List<Course> _fallbackCourses = [
     Course(
@@ -373,6 +371,12 @@ class _HomePageState extends State<HomePage> {
     ),
   ];
 
+  @override
+  void dispose() {
+    _favoritesNotifier.dispose();
+    super.dispose();
+  }
+
   void _toggleCourseSummary() {
     setState(() {
       _showCourseSummary = !_showCourseSummary;
@@ -380,11 +384,11 @@ class _HomePageState extends State<HomePage> {
   }
 
   void _onFavoriteChanged(String courseCode) {
-    setState(() {
-      if (!_favorites.add(courseCode)) {
-        _favorites.remove(courseCode);
-      }
-    });
+    final updatedFavorites = Set<String>.from(_favoritesNotifier.value);
+    if (!updatedFavorites.add(courseCode)) {
+      updatedFavorites.remove(courseCode);
+    }
+    _favoritesNotifier.value = Set<String>.unmodifiable(updatedFavorites);
   }
 
   @override
@@ -480,10 +484,15 @@ class _HomePageState extends State<HomePage> {
                     value: displayedCourses.length.toString(),
                     icon: Icons.menu_book,
                   ),
-                  SummaryCard(
-                    title: 'Favorit',
-                    value: _favorites.length.toString(),
-                    icon: Icons.favorite,
+                  ValueListenableBuilder<Set<String>>(
+                    valueListenable: _favoritesNotifier,
+                    builder: (context, favorites, _) {
+                      return SummaryCard(
+                        title: 'Favorit',
+                        value: favorites.length.toString(),
+                        icon: Icons.favorite,
+                      );
+                    },
                   ),
                   const SummaryCard(
                     title: 'Platform',
@@ -622,27 +631,37 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
               const SizedBox(height: 24),
-              // Tahap 3: Lifting State Up & Single Source of Truth
-              // Parent (_HomePageState) memegang satu-satunya state _favorites.
-              // Data dikirim turun via constructor, perubahan dikirim naik via callback.
+              // Tahap 4: ValueNotifier & ValueListenableBuilder
+              // Hanya subtree yang dibungkus ValueListenableBuilder yang di-rebuild
+              // saat _favoritesNotifier.value berubah (tanpa setState di parent).
               Text(
-                'Single Source of Truth (Lifting State Up)',
+                'ValueNotifier & ValueListenableBuilder',
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
                   color: const Color(0xFF1E3A8A),
                   fontWeight: FontWeight.w700,
                 ),
               ),
               const SizedBox(height: 8),
-              CourseSummary(
-                favorites: _readOnlyFavorites,
-                totalCourses: displayedCourses.length,
-                onFavoriteChanged: _onFavoriteChanged,
+              ValueListenableBuilder<Set<String>>(
+                valueListenable: _favoritesNotifier,
+                builder: (context, favorites, _) {
+                  return CourseSummary(
+                    favorites: favorites,
+                    totalCourses: displayedCourses.length,
+                    onFavoriteChanged: _onFavoriteChanged,
+                  );
+                },
               ),
               const SizedBox(height: 12),
-              CourseList(
-                courses: displayedCourses,
-                favorites: _readOnlyFavorites,
-                onFavoriteChanged: _onFavoriteChanged,
+              ValueListenableBuilder<Set<String>>(
+                valueListenable: _favoritesNotifier,
+                builder: (context, favorites, _) {
+                  return CourseList(
+                    courses: displayedCourses,
+                    favorites: favorites,
+                    onFavoriteChanged: _onFavoriteChanged,
+                  );
+                },
               ),
               const SizedBox(height: 24),
               Text(

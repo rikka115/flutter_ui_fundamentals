@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class UserProfile {
@@ -44,6 +45,47 @@ class ProfileService {
         .maybeSingle();
 
     return data == null ? null : UserProfile.fromMap(data);
+  }
+
+  /// Memastikan baris profil user selalu tersedia di tabel `public.profiles`.
+  /// Jika trigger `on_auth_user_created` belum sempat/gagal membuat baris profil,
+  /// method ini mencoba membuat baris default (`role: 'student'`) secara aman.
+  Future<UserProfile?> ensureProfile({String? name}) async {
+    final user = _client.auth.currentUser;
+    if (user == null) return null;
+
+    final existing = await getMyProfile();
+    if (existing != null) return existing;
+
+    final fallbackName = (name?.trim().isNotEmpty ?? false)
+        ? name!.trim()
+        : (user.userMetadata?['name']?.toString().trim() ?? '');
+
+    try {
+      final inserted = await _client
+          .from('profiles')
+          .upsert(
+            {
+              'id': user.id,
+              'email': user.email ?? '',
+              'name': fallbackName,
+              'role': 'student',
+            },
+            onConflict: 'id',
+          )
+          .select()
+          .maybeSingle();
+
+      return inserted == null ? null : UserProfile.fromMap(inserted);
+    } on PostgrestException catch (e, st) {
+      debugPrint(
+        '[PROFILE] Gagal memastikan baris profiles [${e.code}]: ${e.message}\n$st',
+      );
+      return null;
+    } catch (e, st) {
+      debugPrint('[PROFILE] Error tidak terduga saat ensureProfile: $e\n$st');
+      return null;
+    }
   }
 
   Future<UserProfile> updateName(String newName) async {

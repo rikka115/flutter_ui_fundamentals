@@ -20,7 +20,7 @@ class ProfileProvider extends ChangeNotifier {
     profile = null;
     notifyListeners();
     try {
-      profile = await ProfileService().getMyProfile();
+      profile = await ProfileService().ensureProfile();
     } catch (e) {
       error = e;
       debugPrint('Gagal memuat profil: $e');

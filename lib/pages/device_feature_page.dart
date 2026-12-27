@@ -28,9 +28,14 @@ class _DeviceFeaturePageState extends State<DeviceFeaturePage> {
   final _draftRepository = DraftRepository();
   final _locationService = const DeviceLocationService();
   final _photoUploadService = PhotoUploadService();
-  final _geocoding = Geocoding(locale: const Locale('id', 'ID'));
+
+  // Diinisialisasi secara aman karena plugin geocoding tidak tersedia di Flutter Web
+  // (GeocodingPlatformFactory.instance bernilai null di Web/Desktop non-Darwin).
+  Geocoding? _geocoding;
 
   String? _photoPath;
+  Uint8List? _photoBytes;
+  String? _photoName;
   String? _locationName;
   Position? _position;
   PhotoUploadResult? _uploadResult;
@@ -46,7 +51,20 @@ class _DeviceFeaturePageState extends State<DeviceFeaturePage> {
   @override
   void initState() {
     super.initState();
+    _initGeocodingSafely();
     _restoreLocalDraft();
+  }
+
+  void _initGeocodingSafely() {
+    if (kIsWeb) return;
+    try {
+      if (GeocodingPlatformFactory.instance != null) {
+        _geocoding = Geocoding(locale: const Locale('id', 'ID'));
+      }
+    } on Object catch (error) {
+      debugPrint('[LOCATION] Geocoding tidak tersedia di platform ini: $error');
+      _geocoding = null;
+    }
   }
 
   @override
@@ -62,7 +80,8 @@ class _DeviceFeaturePageState extends State<DeviceFeaturePage> {
         _titleController.text = draft['title']?.toString() ?? '';
 
         final storedPhotoPath = draft['photoPath']?.toString();
-        if (storedPhotoPath != null &&
+        if (!kIsWeb &&
+            storedPhotoPath != null &&
             storedPhotoPath.isNotEmpty &&
             await File(storedPhotoPath).exists()) {
           _photoPath = storedPhotoPath;
@@ -77,15 +96,16 @@ class _DeviceFeaturePageState extends State<DeviceFeaturePage> {
         _draftSavedAt = draft['savedAt']?.toString();
       }
 
-      if (_position != null &&
-          (_locationName == null || _locationName!.isEmpty)) {
-        await _resolveLocationName(_position!);
+      final restoredPosition = _position;
+      if (restoredPosition != null && (_locationName ?? '').isEmpty) {
+        await _resolveLocationName(restoredPosition);
       }
 
       if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
         final lostData = await _imagePicker.retrieveLostData();
-        if (lostData.exception != null) {
-          throw lostData.exception!;
+        final lostException = lostData.exception;
+        if (lostException != null) {
+          throw lostException;
         }
         final recoveredFile = lostData.file;
         if (recoveredFile != null) {
@@ -95,6 +115,8 @@ class _DeviceFeaturePageState extends State<DeviceFeaturePage> {
           if (mounted) {
             setState(() {
               _photoPath = permanentPath;
+              _photoBytes = null;
+              _photoName = recoveredFile.name;
               _uploadResult = null;
             });
           }
@@ -129,7 +151,11 @@ class _DeviceFeaturePageState extends State<DeviceFeaturePage> {
 
   bool _checkSupabaseSession() {
     if (!SupabaseConfig.isConfigured) return false;
-    return Supabase.instance.client.auth.currentUser != null;
+    try {
+      return Supabase.instance.client.auth.currentUser != null;
+    } on Object {
+      return false;
+    }
   }
 
   Future<void> _pickPhoto(ImageSource source) async {
@@ -142,10 +168,28 @@ class _DeviceFeaturePageState extends State<DeviceFeaturePage> {
       );
       if (selected == null) return;
 
+      if (kIsWeb) {
+        await _draftRepository.validatePhoto(selected);
+        final bytes = await selected.readAsBytes();
+        if (!mounted) return;
+        setState(() {
+          _photoBytes = bytes;
+          _photoName = selected.name;
+          _photoPath = null;
+          _uploadResult = null;
+        });
+        _showMessage(
+          'Foto berhasil dipilih di Web. Klik Upload untuk menyimpan ke Supabase Storage.',
+        );
+        return;
+      }
+
       final permanentPath = await _draftRepository.savePermanentPhoto(selected);
       if (!mounted) return;
       setState(() {
         _photoPath = permanentPath;
+        _photoBytes = null;
+        _photoName = selected.name;
         _uploadResult = null;
       });
       _showMessage(
@@ -168,7 +212,7 @@ class _DeviceFeaturePageState extends State<DeviceFeaturePage> {
       await _resolveLocationName(position);
       if (mounted) {
         _showMessage(
-          _locationName == null || _locationName!.isEmpty
+          (_locationName ?? '').isEmpty
               ? 'Koordinat berhasil diperoleh; nama lokasi tidak tersedia.'
               : 'Lokasi berhasil ditemukan.',
         );
@@ -185,26 +229,37 @@ class _DeviceFeaturePageState extends State<DeviceFeaturePage> {
   }
 
   Future<void> _resolveLocationName(Position position) async {
+    final geocoding = _geocoding;
+    if (geocoding == null) {
+      if (mounted) {
+        setState(() {
+          _locationName =
+              'Koordinat: ${position.latitude.toStringAsFixed(6)}, '
+              '${position.longitude.toStringAsFixed(6)}';
+        });
+      }
+      return;
+    }
+
     if (mounted) setState(() => _isResolvingAddress = true);
     try {
-      final placemarks = await _geocoding.placemarkFromCoordinates(
+      final placemarks = await geocoding.placemarkFromCoordinates(
         position.latitude,
         position.longitude,
       );
       final placemark = placemarks.firstOrNull;
-      final parts =
-          [
-                placemark?.name,
-                placemark?.street,
-                placemark?.subLocality,
-                placemark?.locality,
-                placemark?.subAdministrativeArea,
-                placemark?.administrativeArea,
-                placemark?.country,
-              ]
-              .whereType<String>()
-              .map((part) => part.trim())
-              .where((part) => part.isNotEmpty);
+      final parts = [
+        placemark?.name,
+        placemark?.street,
+        placemark?.subLocality,
+        placemark?.locality,
+        placemark?.subAdministrativeArea,
+        placemark?.administrativeArea,
+        placemark?.country,
+      ]
+          .whereType<String>()
+          .map((part) => part.trim())
+          .where((part) => part.isNotEmpty);
       final uniqueParts = <String>[];
       for (final part in parts) {
         if (uniqueParts.isEmpty || uniqueParts.last != part) {
@@ -231,7 +286,8 @@ class _DeviceFeaturePageState extends State<DeviceFeaturePage> {
   Future<void> _showLocationFailure(LocationFailure failure) async {
     final canOpenAppSettings =
         failure.type == LocationFailureType.deniedForever;
-    final canOpenSettings = failure.type != LocationFailureType.denied;
+    final canOpenSettings =
+        !kIsWeb && failure.type != LocationFailureType.denied;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -261,11 +317,17 @@ class _DeviceFeaturePageState extends State<DeviceFeaturePage> {
     );
     if (confirmed != true) return;
 
-    final opened = canOpenAppSettings
-        ? await Geolocator.openAppSettings()
-        : await Geolocator.openLocationSettings();
-    if (!opened && mounted) {
-      _showMessage('Pengaturan perangkat tidak dapat dibuka.');
+    try {
+      final opened = canOpenAppSettings
+          ? await Geolocator.openAppSettings()
+          : await Geolocator.openLocationSettings();
+      if (!opened && mounted) {
+        _showMessage('Pengaturan perangkat tidak dapat dibuka.');
+      }
+    } on Object catch (error) {
+      if (mounted) {
+        _showMessage('Pengaturan perangkat tidak tersedia: $error');
+      }
     }
   }
 
@@ -277,7 +339,7 @@ class _DeviceFeaturePageState extends State<DeviceFeaturePage> {
       final savedAt = DateTime.now().toIso8601String();
       await _draftRepository.save({
         'title': _titleController.text.trim(),
-        'photoPath': _photoPath,
+        'photoPath': kIsWeb ? null : _photoPath,
         'latitude': _position?.latitude,
         'longitude': _position?.longitude,
         'locationName': _locationName,
@@ -285,7 +347,7 @@ class _DeviceFeaturePageState extends State<DeviceFeaturePage> {
       });
       if (!mounted) return;
       setState(() => _draftSavedAt = savedAt);
-      _showMessage('Draft berhasil disimpan di perangkat.');
+      _showMessage('Draft berhasil disimpan.');
     } on Object catch (error) {
       if (mounted) _showMessage('Draft gagal disimpan: $error');
     } finally {
@@ -296,7 +358,8 @@ class _DeviceFeaturePageState extends State<DeviceFeaturePage> {
   Future<void> _uploadPhoto() async {
     if (_isUploading) return;
     final photoPath = _photoPath;
-    if (photoPath == null) {
+    final photoBytes = _photoBytes;
+    if (photoPath == null && photoBytes == null) {
       _showMessage('Pilih foto terlebih dahulu sebelum upload.');
       return;
     }
@@ -308,7 +371,18 @@ class _DeviceFeaturePageState extends State<DeviceFeaturePage> {
 
     setState(() => _isUploading = true);
     try {
-      final result = await _photoUploadService.upload(File(photoPath));
+      final PhotoUploadResult result;
+      if (kIsWeb || photoBytes != null) {
+        result = await _photoUploadService.uploadBytes(
+          bytes: photoBytes ?? Uint8List(0),
+          fileName: _photoName ?? 'photo.jpg',
+        );
+      } else if (photoPath != null) {
+        result = await _photoUploadService.upload(File(photoPath));
+      } else {
+        throw StateError('Foto belum dipilih.');
+      }
+
       if (!mounted) return;
       setState(() {
         _uploadResult = result;
@@ -325,13 +399,16 @@ class _DeviceFeaturePageState extends State<DeviceFeaturePage> {
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.maybeOf(
+      context,
+    )?.showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
   Widget build(BuildContext context) {
     final isConnected = _isSupabaseConnected && _checkSupabaseSession();
+    final draftSavedAt = _draftSavedAt;
+    final uploadResult = _uploadResult;
 
     return Scaffold(
       appBar: AppBar(
@@ -356,6 +433,10 @@ class _DeviceFeaturePageState extends State<DeviceFeaturePage> {
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
               children: [
                 _modeStatusCard(isConnected),
+                if (kIsWeb) ...[
+                  const SizedBox(height: 12),
+                  _webNoticeCard(),
+                ],
                 const SizedBox(height: 14),
                 _sectionCard(
                   title: 'Dokumentasi Kelas',
@@ -378,23 +459,27 @@ class _DeviceFeaturePageState extends State<DeviceFeaturePage> {
                       const SizedBox(height: 14),
                       Row(
                         children: [
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: _isPickingPhoto
-                                  ? null
-                                  : () => _pickPhoto(ImageSource.camera),
-                              icon: const Icon(Icons.camera_alt_rounded),
-                              label: const Text('Kamera'),
+                          if (!kIsWeb) ...[
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: _isPickingPhoto
+                                    ? null
+                                    : () => _pickPhoto(ImageSource.camera),
+                                icon: const Icon(Icons.camera_alt_rounded),
+                                label: const Text('Kamera'),
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 10),
+                            const SizedBox(width: 10),
+                          ],
                           Expanded(
                             child: OutlinedButton.icon(
                               onPressed: _isPickingPhoto
                                   ? null
                                   : () => _pickPhoto(ImageSource.gallery),
                               icon: const Icon(Icons.photo_library_rounded),
-                              label: const Text('Galeri'),
+                              label: Text(
+                                kIsWeb ? 'Pilih Foto (Web)' : 'Galeri',
+                              ),
                             ),
                           ),
                         ],
@@ -436,10 +521,10 @@ class _DeviceFeaturePageState extends State<DeviceFeaturePage> {
                           ),
                         ),
                       ),
-                      if (_draftSavedAt != null) ...[
+                      if (draftSavedAt != null) ...[
                         const SizedBox(height: 8),
                         Text(
-                          'Draft terakhir: ${_formatDate(_draftSavedAt!)}',
+                          'Draft terakhir: ${_formatDate(draftSavedAt)}',
                           textAlign: TextAlign.center,
                           style: const TextStyle(
                             color: Color(0xFF64748B),
@@ -468,9 +553,9 @@ class _DeviceFeaturePageState extends State<DeviceFeaturePage> {
                           ),
                         ),
                       ),
-                      if (_uploadResult != null) ...[
+                      if (uploadResult != null) ...[
                         const SizedBox(height: 14),
-                        _uploadInfo(_uploadResult!),
+                        _uploadInfo(uploadResult),
                       ],
                     ],
                   ),
@@ -483,6 +568,36 @@ class _DeviceFeaturePageState extends State<DeviceFeaturePage> {
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _webNoticeCard() {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFEFF6FF),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFBFDBFE)),
+      ),
+      child: const Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.web_rounded, color: Color(0xFF1D4ED8), size: 20),
+          SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Mode Flutter Web aktif. Kamera native dan reverse geocoding '
+              'otomatis dinonaktifkan dengan aman; Anda tetap dapat memilih foto '
+              'dari komputer, mengambil lokasi browser, dan mengunggah ke Supabase.',
+              style: TextStyle(
+                color: Color(0xFF1E3A8A),
+                fontSize: 12,
+                height: 1.4,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -507,7 +622,9 @@ class _DeviceFeaturePageState extends State<DeviceFeaturePage> {
                 borderRadius: BorderRadius.circular(13),
               ),
               child: Icon(
-                isConnected ? Icons.cloud_done_rounded : Icons.phone_android,
+                isConnected
+                    ? Icons.cloud_done_rounded
+                    : (kIsWeb ? Icons.language_rounded : Icons.phone_android),
                 color: color,
               ),
             ),
@@ -606,7 +723,9 @@ class _DeviceFeaturePageState extends State<DeviceFeaturePage> {
 
   Widget _photoPreview() {
     final photoPath = _photoPath;
-    if (photoPath == null) {
+    final photoBytes = _photoBytes;
+
+    if (photoBytes == null && (photoPath == null || kIsWeb)) {
       return Container(
         height: 156,
         decoration: BoxDecoration(
@@ -632,6 +751,20 @@ class _DeviceFeaturePageState extends State<DeviceFeaturePage> {
       );
     }
 
+    final Widget imageWidget = photoBytes != null
+        ? Image.memory(
+            photoBytes,
+            fit: BoxFit.cover,
+            errorBuilder: (context, error, stackTrace) =>
+                const Center(child: Text('Pratinjau foto tidak tersedia')),
+          )
+        : Image.file(
+            File(photoPath ?? ''),
+            fit: BoxFit.cover,
+            errorBuilder: (context, error, stackTrace) =>
+                const Center(child: Text('Pratinjau foto tidak tersedia')),
+          );
+
     return ClipRRect(
       borderRadius: BorderRadius.circular(16),
       child: Container(
@@ -643,12 +776,7 @@ class _DeviceFeaturePageState extends State<DeviceFeaturePage> {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            Image.file(
-              File(photoPath),
-              fit: BoxFit.cover,
-              errorBuilder: (context, error, stackTrace) =>
-                  const Center(child: Text('Pratinjau foto tidak tersedia')),
-            ),
+            imageWidget,
             Positioned(
               top: 10,
               right: 10,
@@ -656,6 +784,8 @@ class _DeviceFeaturePageState extends State<DeviceFeaturePage> {
                 tooltip: 'Hapus pilihan foto',
                 onPressed: () => setState(() {
                   _photoPath = null;
+                  _photoBytes = null;
+                  _photoName = null;
                   _uploadResult = null;
                 }),
                 icon: const Icon(Icons.close_rounded),

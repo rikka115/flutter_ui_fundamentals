@@ -70,6 +70,7 @@ class _SensorDemoPageState extends State<SensorDemoPage> {
 
   @override
   Widget build(BuildContext context) {
+    final sensorError = _sensorError;
     return Scaffold(
       appBar: AppBar(title: const Text('Sensor Accelerometer')),
       body: ListView(
@@ -131,8 +132,8 @@ class _SensorDemoPageState extends State<SensorDemoPage> {
             ),
           ),
           const SizedBox(height: 18),
-          if (_sensorError != null)
-            _SensorUnavailable(error: _sensorError!)
+          if (sensorError != null)
+            _SensorUnavailable(error: sensorError)
           else ...[
             _AxisReading(
               axis: 'X',

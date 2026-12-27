@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -14,7 +15,7 @@ class DraftRepository {
 
   Future<Map<String, dynamic>?> load() async {
     final json = await _preferences.getString(draftKey);
-    if (json == null) return null;
+    if (json == null || json.isEmpty) return null;
 
     final decoded = jsonDecode(json);
     if (decoded is! Map<String, dynamic>) {
@@ -27,7 +28,7 @@ class DraftRepository {
     return _preferences.setString(draftKey, jsonEncode(draft));
   }
 
-  Future<String> savePermanentPhoto(XFile selected) async {
+  Future<void> validatePhoto(XFile selected) async {
     final extension = _extensionOf(selected.name);
     if (!_allowedExtensions.contains(extension)) {
       throw const FormatException('Foto harus berformat JPG, JPEG, atau PNG.');
@@ -40,7 +41,16 @@ class DraftRepository {
     if (size == 0) {
       throw const FormatException('File foto kosong atau tidak dapat dibaca.');
     }
+  }
 
+  Future<String> savePermanentPhoto(XFile selected) async {
+    await validatePhoto(selected);
+
+    if (kIsWeb) {
+      return selected.path;
+    }
+
+    final extension = _extensionOf(selected.name);
     final documentsDirectory = await getApplicationDocumentsDirectory();
     final photoDirectory = Directory(
       '${documentsDirectory.path}${Platform.pathSeparator}course_photos',

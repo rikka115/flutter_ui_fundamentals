@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app_keys.dart';
 import 'config/supabase_config.dart';
+import 'models/course.dart';
 import 'pages/login_page.dart';
 import 'providers/profile_provider.dart';
 import 'providers/course_provider.dart';
@@ -236,9 +237,9 @@ class _AuthGate extends StatelessWidget {
     return StreamBuilder(
       stream: Supabase.instance.client.auth.onAuthStateChange,
       builder: (context, snapshot) {
-        final session = snapshot.hasData
-            ? snapshot.data!.session
-            : Supabase.instance.client.auth.currentSession;
+        final session =
+            snapshot.data?.session ??
+            Supabase.instance.client.auth.currentSession;
 
         if (session == null) return const LoginPage();
         return _AuthenticatedProject(key: ValueKey(session.user.id));
@@ -344,15 +345,50 @@ class _HomePageState extends State<HomePage> {
   // Tahap 1: Contoh Local State sederhana menggunakan setState()
   bool _showCourseSummary = false;
 
+  // Tahap 2: State favorites di widget parent (lifting state up dengan setState)
+  final Set<String> favorites = {};
+
+  static const List<Course> _fallbackCourses = [
+    Course(
+      code: 'PTI101',
+      title: 'Pemrograman Mobile Flutter',
+      credits: 3,
+      status: 'active',
+    ),
+    Course(
+      code: 'PTI204',
+      title: 'Struktur Data & Algoritma',
+      credits: 3,
+      status: 'done',
+    ),
+    Course(
+      code: 'PTI308',
+      title: 'Arsitektur Perangkat Lunak',
+      credits: 2,
+      status: 'planned',
+    ),
+  ];
+
   void _toggleCourseSummary() {
     setState(() {
       _showCourseSummary = !_showCourseSummary;
     });
   }
 
+  void _onToggleFavorite(String courseCode) {
+    setState(() {
+      if (!favorites.add(courseCode)) {
+        favorites.remove(courseCode);
+      }
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<CourseProvider>();
+    final List<Course> displayedCourses = provider.courses.isNotEmpty
+        ? provider.courses
+        : _fallbackCourses;
     final int totalCredits = provider.courses.fold(
       0,
       (sum, course) => sum + course.credits,
@@ -582,6 +618,26 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
               const SizedBox(height: 24),
+              // Tahap 2: Lifting state up — favorites diteruskan lewat constructor ke 2 child
+              Text(
+                'Demo Favorit dengan setState() di Parent',
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  color: const Color(0xFF1E3A8A),
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 8),
+              CourseSummary(
+                favorites: favorites,
+                totalCourses: displayedCourses.length,
+              ),
+              const SizedBox(height: 12),
+              CourseList(
+                courses: displayedCourses,
+                favorites: favorites,
+                onToggleFavorite: _onToggleFavorite,
+              ),
+              const SizedBox(height: 24),
               Text(
                 'Materi yang dipelajari',
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
@@ -656,6 +712,176 @@ class _HomePageState extends State<HomePage> {
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+class CourseSummary extends StatelessWidget {
+  final Set<String> favorites;
+  final int totalCourses;
+
+  const CourseSummary({
+    super.key,
+    required this.favorites,
+    required this.totalCourses,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFEE2E2),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(
+                    Icons.favorite_rounded,
+                    size: 20,
+                    color: Color(0xFFDC2626),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'CourseSummary (Child 1)',
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(
+                              color: const Color(0xFF1E3A8A),
+                              fontWeight: FontWeight.w700,
+                            ),
+                      ),
+                      Text(
+                        '${favorites.length} dari $totalCourses course difavoritkan • $studentName ($studentId)',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            if (favorites.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: favorites
+                    .map(
+                      (code) => Chip(
+                        avatar: const Icon(
+                          Icons.favorite_rounded,
+                          size: 16,
+                          color: Color(0xFFDC2626),
+                        ),
+                        label: Text(code),
+                        backgroundColor: const Color(0xFFFEF2F2),
+                        side: BorderSide.none,
+                      ),
+                    )
+                    .toList(),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class CourseList extends StatelessWidget {
+  final List<Course> courses;
+  final Set<String> favorites;
+  final ValueChanged<String> onToggleFavorite;
+
+  const CourseList({
+    super.key,
+    required this.courses,
+    required this.favorites,
+    required this.onToggleFavorite,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'CourseList (Child 2)',
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                color: const Color(0xFF1E3A8A),
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Menerima favorites & callback onToggleFavorite melalui constructor.',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 12),
+            ...courses.map((course) {
+              final bool isFav = favorites.contains(course.code);
+              return Column(
+                children: [
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEFF6FF),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(
+                        Icons.menu_book_rounded,
+                        size: 20,
+                        color: _royalBlue,
+                      ),
+                    ),
+                    title: Text(
+                      course.title,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF1E3A8A),
+                      ),
+                    ),
+                    subtitle: Text('${course.code} • ${course.credits} SKS'),
+                    trailing: IconButton(
+                      tooltip: isFav ? 'Hapus Favorit' : 'Tambah Favorit',
+                      icon: Icon(
+                        isFav
+                            ? Icons.favorite_rounded
+                            : Icons.favorite_border_rounded,
+                        color: isFav ? const Color(0xFFDC2626) : null,
+                      ),
+                      onPressed: () => onToggleFavorite(course.code),
+                    ),
+                  ),
+                  if (course != courses.last)
+                    const Divider(height: 1, color: Color(0xFFEFF6FF)),
+                ],
+              );
+            }),
+          ],
+        ),
       ),
     );
   }
@@ -755,7 +981,7 @@ class _ProfilePageState extends State<ProfilePage> {
     if (isSubmitting) return;
 
     FocusScope.of(context).unfocus();
-    if (!formKey.currentState!.validate()) return;
+    if (!(formKey.currentState?.validate() ?? false)) return;
 
     final bool? confirmed = await showDialog<bool>(
       context: context,
@@ -820,7 +1046,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 ? 'Nama tidak boleh kosong'
                 : null,
             onFieldSubmitted: (value) {
-              if (dialogFormKey.currentState!.validate()) {
+              if (dialogFormKey.currentState?.validate() ?? false) {
                 Navigator.pop(dialogContext, value.trim());
               }
             },
@@ -833,7 +1059,7 @@ class _ProfilePageState extends State<ProfilePage> {
           ),
           FilledButton(
             onPressed: () {
-              if (dialogFormKey.currentState!.validate()) {
+              if (dialogFormKey.currentState?.validate() ?? false) {
                 Navigator.pop(dialogContext, controller.text.trim());
               }
             },

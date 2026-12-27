@@ -42,6 +42,11 @@ CREATE POLICY "profiles_select_own"
   ON public.profiles FOR SELECT TO authenticated
   USING (auth.uid() = id);
 
+DROP POLICY IF EXISTS "profiles_insert_own" ON public.profiles;
+CREATE POLICY "profiles_insert_own"
+  ON public.profiles FOR INSERT TO authenticated
+  WITH CHECK (auth.uid() = id AND role = 'student');
+
 DROP POLICY IF EXISTS "profiles_update_own" ON public.profiles;
 CREATE POLICY "profiles_update_own"
   ON public.profiles FOR UPDATE TO authenticated
@@ -61,7 +66,13 @@ BEGIN
     NEW.email,
     COALESCE(NEW.raw_user_meta_data->>'name', ''),
     'student'
-  );
+  )
+  ON CONFLICT (id) DO UPDATE
+  SET email = EXCLUDED.email,
+      name = CASE
+        WHEN EXCLUDED.name <> '' THEN EXCLUDED.name
+        ELSE public.profiles.name
+      END;
   RETURN NEW;
 END;
 $$;

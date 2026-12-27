@@ -115,8 +115,38 @@ class CourseCard extends StatelessWidget {
               const Spacer(),
               const Divider(height: 12, color: Color(0xFFEFF6FF)),
               Row(
-                mainAxisAlignment: MainAxisAlignment.end,
                 children: [
+                  if (isFavorite)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFEF2F2),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.favorite_rounded,
+                            size: 12,
+                            color: Color(0xFFDC2626),
+                          ),
+                          SizedBox(width: 4),
+                          Text(
+                            'Favorit',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFFDC2626),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  const Spacer(),
                   if (onEdit != null)
                     IconButton(
                       tooltip: 'Edit Course',

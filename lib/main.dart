@@ -22,6 +22,7 @@ import 'services/auth_service.dart';
 import 'services/notification_service.dart';
 import 'services/profile_service.dart';
 import 'services/rls_security_test.dart';
+import 'widgets/course_card.dart';
 
 const String studentName = 'Kadek Rica Cahyani';
 const String studentId = '2415051026';
@@ -345,8 +346,11 @@ class _HomePageState extends State<HomePage> {
   // Tahap 1: Contoh Local State sederhana menggunakan setState()
   bool _showCourseSummary = false;
 
-  // Tahap 2: State favorites di widget parent (lifting state up dengan setState)
-  final Set<String> favorites = {};
+  // Tahap 3: Single Source of Truth untuk state favorites sepenuhnya di parent
+  // Child widget (CourseSummary, CourseList, CourseCard) tidak menyimpan salinan state
+  final Set<String> _favorites = {};
+
+  Set<String> get _readOnlyFavorites => Set<String>.unmodifiable(_favorites);
 
   static const List<Course> _fallbackCourses = [
     Course(
@@ -375,10 +379,10 @@ class _HomePageState extends State<HomePage> {
     });
   }
 
-  void _onToggleFavorite(String courseCode) {
+  void _onFavoriteChanged(String courseCode) {
     setState(() {
-      if (!favorites.add(courseCode)) {
-        favorites.remove(courseCode);
+      if (!_favorites.add(courseCode)) {
+        _favorites.remove(courseCode);
       }
     });
   }
@@ -473,12 +477,12 @@ class _HomePageState extends State<HomePage> {
                 children: [
                   SummaryCard(
                     title: 'Total Course',
-                    value: provider.courses.length.toString(),
+                    value: displayedCourses.length.toString(),
                     icon: Icons.menu_book,
                   ),
                   SummaryCard(
                     title: 'Favorit',
-                    value: provider.favoriteCourses.length.toString(),
+                    value: _favorites.length.toString(),
                     icon: Icons.favorite,
                   ),
                   const SummaryCard(
@@ -618,9 +622,11 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
               const SizedBox(height: 24),
-              // Tahap 2: Lifting state up — favorites diteruskan lewat constructor ke 2 child
+              // Tahap 3: Lifting State Up & Single Source of Truth
+              // Parent (_HomePageState) memegang satu-satunya state _favorites.
+              // Data dikirim turun via constructor, perubahan dikirim naik via callback.
               Text(
-                'Demo Favorit dengan setState() di Parent',
+                'Single Source of Truth (Lifting State Up)',
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
                   color: const Color(0xFF1E3A8A),
                   fontWeight: FontWeight.w700,
@@ -628,14 +634,15 @@ class _HomePageState extends State<HomePage> {
               ),
               const SizedBox(height: 8),
               CourseSummary(
-                favorites: favorites,
+                favorites: _readOnlyFavorites,
                 totalCourses: displayedCourses.length,
+                onFavoriteChanged: _onFavoriteChanged,
               ),
               const SizedBox(height: 12),
               CourseList(
                 courses: displayedCourses,
-                favorites: favorites,
-                onToggleFavorite: _onToggleFavorite,
+                favorites: _readOnlyFavorites,
+                onFavoriteChanged: _onFavoriteChanged,
               ),
               const SizedBox(height: 24),
               Text(
@@ -720,11 +727,13 @@ class _HomePageState extends State<HomePage> {
 class CourseSummary extends StatelessWidget {
   final Set<String> favorites;
   final int totalCourses;
+  final ValueChanged<String> onFavoriteChanged;
 
   const CourseSummary({
     super.key,
     required this.favorites,
     required this.totalCourses,
+    required this.onFavoriteChanged,
   });
 
   @override
@@ -781,7 +790,7 @@ class CourseSummary extends StatelessWidget {
                 runSpacing: 8,
                 children: favorites
                     .map(
-                      (code) => Chip(
+                      (code) => InputChip(
                         avatar: const Icon(
                           Icons.favorite_rounded,
                           size: 16,
@@ -790,9 +799,19 @@ class CourseSummary extends StatelessWidget {
                         label: Text(code),
                         backgroundColor: const Color(0xFFFEF2F2),
                         side: BorderSide.none,
+                        onDeleted: () => onFavoriteChanged(code),
+                        deleteButtonTooltipMessage: 'Hapus dari favorit',
                       ),
                     )
                     .toList(),
+              ),
+            ] else ...[
+              const SizedBox(height: 10),
+              Text(
+                'Belum ada course favorit. Tekan ikon hati pada CourseCard di bawah untuk mengubah state di parent.',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ),
             ],
           ],
@@ -805,13 +824,13 @@ class CourseSummary extends StatelessWidget {
 class CourseList extends StatelessWidget {
   final List<Course> courses;
   final Set<String> favorites;
-  final ValueChanged<String> onToggleFavorite;
+  final ValueChanged<String> onFavoriteChanged;
 
   const CourseList({
     super.key,
     required this.courses,
     required this.favorites,
-    required this.onToggleFavorite,
+    required this.onFavoriteChanged,
   });
 
   @override
@@ -823,7 +842,7 @@ class CourseList extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'CourseList (Child 2)',
+              'CourseList & CourseCard (Child 2)',
               style: Theme.of(context).textTheme.titleMedium?.copyWith(
                 color: const Color(0xFF1E3A8A),
                 fontWeight: FontWeight.w700,
@@ -831,53 +850,27 @@ class CourseList extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             Text(
-              'Menerima favorites & callback onToggleFavorite melalui constructor.',
+              'Stateless child: menerima status isFavorite dari parent dan mengirim aksi lewat callback onFavoriteChanged.',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
             const SizedBox(height: 12),
             ...courses.map((course) {
-              final bool isFav = favorites.contains(course.code);
-              return Column(
-                children: [
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: Container(
-                      width: 38,
-                      height: 38,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFEFF6FF),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: const Icon(
-                        Icons.menu_book_rounded,
-                        size: 20,
-                        color: _royalBlue,
-                      ),
-                    ),
-                    title: Text(
-                      course.title,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xFF1E3A8A),
-                      ),
-                    ),
-                    subtitle: Text('${course.code} • ${course.credits} SKS'),
-                    trailing: IconButton(
-                      tooltip: isFav ? 'Hapus Favorit' : 'Tambah Favorit',
-                      icon: Icon(
-                        isFav
-                            ? Icons.favorite_rounded
-                            : Icons.favorite_border_rounded,
-                        color: isFav ? const Color(0xFFDC2626) : null,
-                      ),
-                      onPressed: () => onToggleFavorite(course.code),
-                    ),
+              final bool isFavorite = favorites.contains(course.code);
+              return Padding(
+                padding: EdgeInsets.only(
+                  bottom: course == courses.last ? 0 : 10,
+                ),
+                child: SizedBox(
+                  height: 164,
+                  child: CourseCard(
+                    course: course,
+                    isFavorite: isFavorite,
+                    onFavorite: () => onFavoriteChanged(course.code),
+                    onTap: () => onFavoriteChanged(course.code),
                   ),
-                  if (course != courses.last)
-                    const Divider(height: 1, color: Color(0xFFEFF6FF)),
-                ],
+                ),
               );
             }),
           ],

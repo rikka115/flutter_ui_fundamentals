@@ -28,6 +28,11 @@ class CourseController extends ChangeNotifier {
   /// Daftar kode course favorit (read-only).
   Set<String> get favorites => Set<String>.unmodifiable(_favorites);
 
+  /// Tahap 13: Daftar objek Course yang sedang difavoritkan (Single Source of Truth).
+  List<Course> get favoriteCourses => List<Course>.unmodifiable(
+        _courses.where((course) => _favorites.contains(course.code)),
+      );
+
   /// Jumlah course favorit.
   int get favoriteCount => _favorites.length;
 

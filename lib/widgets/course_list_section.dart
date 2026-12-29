@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/course_controller.dart';
+import '../screens/detail_page.dart';
 import 'course_card.dart';
 
 /// Tahap 11: Widget yang menampilkan 3 kondisi Async State dari CourseController:
@@ -133,7 +134,7 @@ class CourseList extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             Text(
-              'Aksi tombol favorit memanggil context.read<CourseController>().toggleFavorite().',
+              'Tekan ikon hati untuk toggle favorit, atau ketuk kartu untuk membuka DetailPage.',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
@@ -166,9 +167,13 @@ class CourseList extends StatelessWidget {
                       onFavorite: () => context
                           .read<CourseController>()
                           .toggleFavorite(course.code),
-                      onTap: () => context
-                          .read<CourseController>()
-                          .toggleFavorite(course.code),
+                      onTap: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => DetailPage(course: course),
+                          ),
+                        );
+                      },
                     ),
                   ),
                 );

@@ -5,7 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../providers/course_controller.dart';
 
-/// Tahap 7: Menggunakan Consumer<CourseController> hanya pada bagian kecil UI
+/// Tahap 7: Menggunakan `Consumer<CourseController>` hanya pada bagian kecil UI
 /// (badge jumlah favorit dan chip ringkasan) agar area rebuild terbatas.
 class CourseSummary extends StatelessWidget {
   const CourseSummary({

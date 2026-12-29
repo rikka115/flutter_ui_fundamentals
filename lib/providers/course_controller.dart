@@ -5,9 +5,8 @@ import 'package:flutter/foundation.dart';
 import '../models/course.dart';
 import '../repositories/course_repository.dart';
 
-/// Tahap 5, 10, 11, & 12: ChangeNotifier untuk mengelola state course dan async state
-/// (isLoading, error, serta loadCourses() dengan pola try-catch-finally).
-/// Berada di folder lib/providers/ berdampingan dengan CourseProvider & ProfileProvider.
+/// Tahap 5, 10, 11, 12, & 15: ChangeNotifier untuk mengelola state course,
+/// shared favorites, dan async state (isLoading, error, try-catch-finally).
 class CourseController extends ChangeNotifier {
   CourseController(this.repository);
 
@@ -63,24 +62,24 @@ class CourseController extends ChangeNotifier {
     return List<Course>.unmodifiable(result);
   }
 
-  /// Tahap 11: Memuat daftar course secara async melalui Repository Pattern
-  /// dengan alur isLoading -> try (repository.getCourses) -> catch -> finally.
+  /// Tahap 11 & 15: Memuat daftar course secara async melalui Repository -> CourseService
+  /// dengan alur isLoading -> try -> catch -> finally.
   Future<void> loadCourses({bool simulateError = false}) async {
     if (_isLoading) return;
 
     _isLoading = true;
     _error = null;
+    // Kasus A: notifyListeners() wajib dipanggil agar listener/UI rebuild
     notifyListeners();
 
     try {
       // Jeda singkat agar state loading (CircularProgressIndicator) mudah diamati
       await Future<void>.delayed(const Duration(milliseconds: 600));
 
-      if (simulateError) {
-        throw Exception('Simulasi error: gagal memuat data course.');
-      }
-
-      final List<Course> result = await repository.getCourses();
+      // Kasus C: Meneruskan simulateError ke Repository -> CourseService
+      final List<Course> result = await repository.getCourses(
+        simulateError: simulateError,
+      );
       _courses
         ..clear()
         ..addAll(result);
@@ -93,6 +92,7 @@ class CourseController extends ChangeNotifier {
       debugPrint('CourseController error saat loadCourses: $_error');
     } finally {
       _isLoading = false;
+      // Kasus A: notifyListeners() wajib dipanggil agar listener/UI rebuild
       notifyListeners();
     }
   }
@@ -103,23 +103,27 @@ class CourseController extends ChangeNotifier {
     if (!_favorites.add(courseCode)) {
       _favorites.remove(courseCode);
     }
+    // Kasus A: notifyListeners() wajib dipanggil agar listener/UI rebuild
     notifyListeners();
   }
 
   void setSearchQuery(String query) {
     if (_searchQuery == query) return;
     _searchQuery = query;
+    // Kasus A: notifyListeners() wajib dipanggil agar listener/UI rebuild
     notifyListeners();
   }
 
   void toggleOnlyFavorites() {
     _onlyFavorites = !_onlyFavorites;
+    // Kasus A: notifyListeners() wajib dipanggil agar listener/UI rebuild
     notifyListeners();
   }
 
   void clearFavorites() {
     if (_favorites.isEmpty) return;
     _favorites.clear();
+    // Kasus A: notifyListeners() wajib dipanggil agar listener/UI rebuild
     notifyListeners();
   }
 
@@ -127,6 +131,7 @@ class CourseController extends ChangeNotifier {
     if (_searchQuery.isEmpty && !_onlyFavorites) return;
     _searchQuery = '';
     _onlyFavorites = false;
+    // Kasus A: notifyListeners() wajib dipanggil agar listener/UI rebuild
     notifyListeners();
   }
 }

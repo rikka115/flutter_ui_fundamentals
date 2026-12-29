@@ -14,8 +14,10 @@ class LocalCourseRepository {
 
   LocalCourseRepository(this.service);
 
-  Future<List<Course>> getCourses() async {
-    final List<Course> result = await service.loadCourses();
+  Future<List<Course>> getCourses({bool simulateError = false}) async {
+    final List<Course> result = await service.loadCourses(
+      simulateError: simulateError,
+    );
     debugPrint('Repository getCourses() memuat ${result.length} course');
     return result;
   }

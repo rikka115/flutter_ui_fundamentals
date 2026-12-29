@@ -75,6 +75,9 @@ Future<void> main() async {
   final localCourseRepository = LocalCourseRepository(CourseService());
 
   runApp(
+    // Kasus B: BuildContext yang memanggil Provider.of / context.watch / context.read
+    // wajib berada di bawah MultiProvider (child subtree), bukan di atasnya,
+    // agar tidak terjadi ProviderNotFoundException.
     MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => CourseProvider(repository)),

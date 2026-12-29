@@ -34,6 +34,10 @@ class _HomeScreenState extends State<HomeScreen> {
   // Tahap 1: Contoh Local State sederhana menggunakan setState()
   bool _showCourseSummary = false;
 
+  // Tahap 15 (Kasus D): Local async state dengan pengecekan mounted sebelum setState()
+  bool _isRunningLocalAsync = false;
+  String? _localAsyncStatus;
+
   // Tahap 6: CourseController dikelola oleh ChangeNotifierProvider di MultiProvider
   final TextEditingController _searchController = TextEditingController();
 
@@ -56,6 +60,25 @@ class _HomeScreenState extends State<HomeScreen> {
   void _toggleCourseSummary() {
     setState(() {
       _showCourseSummary = !_showCourseSummary;
+    });
+  }
+
+  Future<void> _runLocalAsyncSimulation() async {
+    if (_isRunningLocalAsync) return;
+    setState(() {
+      _isRunningLocalAsync = true;
+      _localAsyncStatus = 'Menjalankan simulasi async lokal (1 detik)...';
+    });
+
+    await Future<void>.delayed(const Duration(seconds: 1));
+
+    // Kasus D: cek mounted sebelum setState setelah async
+    if (!mounted) return;
+
+    setState(() {
+      _isRunningLocalAsync = false;
+      _localAsyncStatus =
+          'Simulasi async lokal selesai aman (mounted = true) • ${widget.studentName} (${widget.studentId})';
     });
   }
 
@@ -307,6 +330,51 @@ class _HomeScreenState extends State<HomeScreen> {
                               ),
                         ),
                       ],
+                      const SizedBox(height: 12),
+                      const Divider(height: 1, color: Color(0xFFDBEAFE)),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 8,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          OutlinedButton.icon(
+                            onPressed: _isRunningLocalAsync
+                                ? null
+                                : _runLocalAsyncSimulation,
+                            icon: _isRunningLocalAsync
+                                ? const SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Icon(Icons.timer_outlined, size: 18),
+                            label: Text(
+                              _isRunningLocalAsync
+                                  ? 'Memproses Async...'
+                                  : 'Simulasi Async Lokal',
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(0, 38),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 8,
+                              ),
+                            ),
+                          ),
+                          if (_localAsyncStatus case final status?)
+                            Text(
+                              status,
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(
+                                    color: const Color(0xFF15803D),
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                            ),
+                        ],
+                      ),
                     ],
                   ),
                 ),

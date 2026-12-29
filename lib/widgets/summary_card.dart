@@ -82,7 +82,7 @@ class TotalCourseCountCard extends StatelessWidget {
   }
 }
 
-/// Tahap 7: Widget kecil terpisah yang menggunakan context.watch<CourseController>()
+/// Tahap 7: Widget kecil terpisah yang menggunakan `context.watch<CourseController>()`
 /// khusus untuk menampilkan jumlah favorit.
 class FavoriteCountCard extends StatelessWidget {
   const FavoriteCountCard({super.key});

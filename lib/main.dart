@@ -18,6 +18,7 @@ import 'screens/responsive_shell.dart';
 // ignore: unused_import
 import 'services/course_api_service.dart';
 import 'services/course_data_source.dart';
+import 'services/course_service.dart';
 import 'services/course_supabase_service.dart';
 import 'services/auth_service.dart';
 import 'services/notification_service.dart';
@@ -73,13 +74,18 @@ Future<void> main() async {
   // final CourseDataSource dataSource = CourseApiService(baseUrl);
   final repository = CourseRepository(dataSource);
 
+  // Tahap 10: Injeksi CourseService ke LocalCourseRepository untuk CourseController
+  final localCourseRepository = LocalCourseRepository(CourseService());
+
   runApp(
     MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => CourseProvider(repository)),
         ChangeNotifierProvider(create: (_) => ProfileProvider()),
-        // Tahap 6: Daftarkan CourseController via ChangeNotifierProvider
-        ChangeNotifierProvider(create: (_) => CourseController()),
+        // Tahap 6 & 10: Daftarkan CourseController dengan LocalCourseRepository via constructor
+        ChangeNotifierProvider(
+          create: (_) => CourseController(localCourseRepository),
+        ),
       ],
       child: const MyApp(),
     ),
@@ -353,6 +359,16 @@ class _HomePageState extends State<HomePage> {
   final TextEditingController _searchController = TextEditingController();
 
   @override
+  void initState() {
+    super.initState();
+    // Tahap 10: Alur UI -> CourseController -> LocalCourseRepository -> CourseService
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      context.read<CourseController>().loadCourses();
+    });
+  }
+
+  @override
   void dispose() {
     _searchController.dispose();
     super.dispose();
@@ -367,6 +383,14 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<CourseProvider>();
+    // Tahap 8: Contoh data JSON (Map<String, dynamic>) yang di-parse ke model Course
+    const Map<String, dynamic> sampleCourseJson = {
+      'code': 'PTI310',
+      'title': 'State Management & Architecture',
+      'credits': 3,
+      'status': 'active',
+    };
+    final Course parsedCourse = Course.fromJson(sampleCourseJson);
     final int totalCredits = provider.courses.fold(
       0,
       (sum, course) => sum + course.credits,
@@ -449,15 +473,7 @@ class _HomePageState extends State<HomePage> {
                     ? 2.4
                     : 3.2,
                 children: [
-                  SummaryCard(
-                    title: 'Total Course',
-                    value: context
-                        .read<CourseController>()
-                        .courses
-                        .length
-                        .toString(),
-                    icon: Icons.menu_book,
-                  ),
+                  const TotalCourseCountCard(),
                   // Tahap 7: Widget terpisah dengan context.watch<CourseController>()
                   const FavoriteCountCard(),
                   const SummaryCard(
@@ -466,6 +482,82 @@ class _HomePageState extends State<HomePage> {
                     icon: Icons.cloud_done,
                   ),
                 ],
+              ),
+              const SizedBox(height: 16),
+              // Tahap 8: Card hasil parsing Course.fromJson(sampleCourseJson) tepat di bawah Ringkasan
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 40,
+                            height: 40,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFEFF6FF),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: const Icon(
+                              Icons.data_object_rounded,
+                              size: 20,
+                              color: _royalBlue,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Model Course (fromJson)',
+                                  style: Theme.of(context).textTheme.titleMedium
+                                      ?.copyWith(
+                                        color: const Color(0xFF1E3A8A),
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                ),
+                                Text(
+                                  '$studentName ($studentId)',
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(
+                                        color: Theme.of(
+                                          context,
+                                        ).colorScheme.onSurfaceVariant,
+                                      ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      const Divider(height: 1, color: Color(0xFFDBEAFE)),
+                      const SizedBox(height: 12),
+                      Text(
+                        'Code: ${parsedCourse.code}',
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Title: ${parsedCourse.title}',
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Credits: ${parsedCourse.credits} SKS',
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Status: ${parsedCourse.status}',
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ],
+                  ),
+                ),
               ),
               const SizedBox(height: 16),
               // Tahap 1: Widget dengan Local State (show/hide ringkasan detail course)
@@ -757,6 +849,21 @@ class _HomePageState extends State<HomePage> {
           );
         },
       ),
+    );
+  }
+}
+
+/// Widget kecil untuk menampilkan jumlah course dari CourseController.
+class TotalCourseCountCard extends StatelessWidget {
+  const TotalCourseCountCard({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final int totalCourses = context.watch<CourseController>().courses.length;
+    return SummaryCard(
+      title: 'Total Course',
+      value: totalCourses.toString(),
+      icon: Icons.menu_book,
     );
   }
 }

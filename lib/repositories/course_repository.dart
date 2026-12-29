@@ -1,6 +1,27 @@
+// Kadek Rica Cahyani - 2415051026
+
+import 'package:flutter/foundation.dart';
+
 import '../models/course.dart';
 import '../services/course_data_source.dart';
+import '../services/course_service.dart';
 
+/// Tahap 10: Repository Pattern untuk data course lokal (JSON asset).
+/// Menerima CourseService melalui constructor dan menjadi perantara antara
+/// CourseController dan CourseService.
+class LocalCourseRepository {
+  final CourseService service;
+
+  LocalCourseRepository(this.service);
+
+  Future<List<Course>> getCourses() async {
+    final List<Course> result = await service.loadCourses();
+    debugPrint('Repository getCourses() memuat ${result.length} course');
+    return result;
+  }
+}
+
+/// Repository untuk integrasi Supabase/REST API yang digunakan oleh CourseProvider.
 class CourseRepository {
   CourseRepository(this.dataSource);
 

@@ -78,6 +78,8 @@ Future<void> main() async {
       providers: [
         ChangeNotifierProvider(create: (_) => CourseProvider(repository)),
         ChangeNotifierProvider(create: (_) => ProfileProvider()),
+        // Tahap 6: Daftarkan CourseController via ChangeNotifierProvider
+        ChangeNotifierProvider(create: (_) => CourseController()),
       ],
       child: const MyApp(),
     ),
@@ -347,14 +349,12 @@ class _HomePageState extends State<HomePage> {
   // Tahap 1: Contoh Local State sederhana menggunakan setState()
   bool _showCourseSummary = false;
 
-  // Tahap 5: ChangeNotifier untuk state course (daftar, favorit, dan filter)
-  final CourseController _courseController = CourseController();
+  // Tahap 6: CourseController dikelola oleh ChangeNotifierProvider di MultiProvider
   final TextEditingController _searchController = TextEditingController();
 
   @override
   void dispose() {
     _searchController.dispose();
-    _courseController.dispose();
     super.dispose();
   }
 
@@ -449,22 +449,20 @@ class _HomePageState extends State<HomePage> {
                     ? 2.4
                     : 3.2,
                 children: [
-                  ListenableBuilder(
-                    listenable: _courseController,
-                    builder: (context, _) {
+                  Consumer<CourseController>(
+                    builder: (context, controller, _) {
                       return SummaryCard(
                         title: 'Total Course',
-                        value: _courseController.courses.length.toString(),
+                        value: controller.courses.length.toString(),
                         icon: Icons.menu_book,
                       );
                     },
                   ),
-                  ListenableBuilder(
-                    listenable: _courseController,
-                    builder: (context, _) {
+                  Consumer<CourseController>(
+                    builder: (context, controller, _) {
                       return SummaryCard(
                         title: 'Favorit',
-                        value: _courseController.favoriteCount.toString(),
+                        value: controller.favoriteCount.toString(),
                         icon: Icons.favorite,
                       );
                     },
@@ -606,24 +604,24 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
               const SizedBox(height: 24),
-              // Tahap 5: ChangeNotifier untuk State Course (CourseController + ListenableBuilder)
-              // Mengelola daftar course, favorit, dan pencarian/filter tanpa setState() di parent.
+              // Tahap 6: Menggunakan Provider (ChangeNotifierProvider, Consumer, context.watch, context.read)
               Text(
-                'CourseController (ChangeNotifier)',
+                'CourseController (Provider)',
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
                   color: const Color(0xFF1E3A8A),
                   fontWeight: FontWeight.w700,
                 ),
               ),
               const SizedBox(height: 8),
-              ListenableBuilder(
-                listenable: _courseController,
-                builder: (context, _) {
+              Consumer<CourseController>(
+                builder: (context, controller, _) {
                   return CourseSummary(
-                    favorites: _courseController.favorites,
-                    totalCourses: _courseController.courses.length,
-                    onFavoriteChanged: _courseController.toggleFavorite,
-                    onClearFavorites: _courseController.clearFavorites,
+                    favorites: controller.favorites,
+                    totalCourses: controller.courses.length,
+                    onFavoriteChanged: (code) =>
+                        context.read<CourseController>().toggleFavorite(code),
+                    onClearFavorites: () =>
+                        context.read<CourseController>().clearFavorites(),
                   );
                 },
               ),
@@ -631,25 +629,30 @@ class _HomePageState extends State<HomePage> {
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(14),
-                  child: ListenableBuilder(
-                    listenable: _courseController,
-                    builder: (context, _) {
+                  child: Builder(
+                    builder: (context) {
+                      final controller = context.watch<CourseController>();
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           TextField(
                             controller: _searchController,
-                            onChanged: _courseController.setSearchQuery,
+                            onChanged: (value) => context
+                                .read<CourseController>()
+                                .setSearchQuery(value),
                             decoration: InputDecoration(
-                              hintText: 'Cari judul, kode, atau status course...',
+                              hintText:
+                                  'Cari judul, kode, atau status course...',
                               prefixIcon: const Icon(Icons.search_rounded),
-                              suffixIcon: _courseController.searchQuery.isNotEmpty
+                              suffixIcon: controller.searchQuery.isNotEmpty
                                   ? IconButton(
                                       tooltip: 'Hapus pencarian',
                                       icon: const Icon(Icons.close_rounded),
                                       onPressed: () {
                                         _searchController.clear();
-                                        _courseController.setSearchQuery('');
+                                        context
+                                            .read<CourseController>()
+                                            .setSearchQuery('');
                                       },
                                     )
                                   : null,
@@ -663,21 +666,22 @@ class _HomePageState extends State<HomePage> {
                             children: [
                               FilterChip(
                                 avatar: Icon(
-                                  _courseController.onlyFavorites
+                                  controller.onlyFavorites
                                       ? Icons.favorite_rounded
                                       : Icons.favorite_border_rounded,
                                   size: 16,
-                                  color: _courseController.onlyFavorites
+                                  color: controller.onlyFavorites
                                       ? const Color(0xFFDC2626)
                                       : null,
                                 ),
                                 label: const Text('Hanya Favorit'),
-                                selected: _courseController.onlyFavorites,
-                                onSelected: (_) =>
-                                    _courseController.toggleOnlyFavorites(),
+                                selected: controller.onlyFavorites,
+                                onSelected: (_) => context
+                                    .read<CourseController>()
+                                    .toggleOnlyFavorites(),
                               ),
                               Text(
-                                'Menampilkan ${_courseController.filteredCourses.length} dari ${_courseController.courses.length} course',
+                                'Menampilkan ${controller.filteredCourses.length} dari ${controller.courses.length} course',
                                 style: Theme.of(context).textTheme.bodySmall
                                     ?.copyWith(
                                       color: Theme.of(
@@ -694,13 +698,13 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
               const SizedBox(height: 12),
-              ListenableBuilder(
-                listenable: _courseController,
-                builder: (context, _) {
+              Consumer<CourseController>(
+                builder: (context, controller, _) {
                   return CourseList(
-                    courses: _courseController.filteredCourses,
-                    favorites: _courseController.favorites,
-                    onFavoriteChanged: _courseController.toggleFavorite,
+                    courses: controller.filteredCourses,
+                    favorites: controller.favorites,
+                    onFavoriteChanged: (code) =>
+                        context.read<CourseController>().toggleFavorite(code),
                   );
                 },
               ),

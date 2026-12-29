@@ -26,7 +26,7 @@ class FavoritesPage extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Course Favorit'),
+        title: const Text('Course Explorer v2 • Favorit'),
         actions: [
           if (favorites.isNotEmpty)
             TextButton(
@@ -62,7 +62,7 @@ class FavoritesPage extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Koleksi Favorit',
+                          'Course Explorer v2 • Koleksi Favorit',
                           style: Theme.of(context).textTheme.titleMedium
                               ?.copyWith(
                                 color: Colors.white,

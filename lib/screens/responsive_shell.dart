@@ -1,8 +1,12 @@
-import 'package:flutter/material.dart';
+// Kadek Rica Cahyani - 2415051026
 
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../pages/device_feature_page.dart';
+import '../providers/course_controller.dart';
 import 'course_list_page.dart';
 import 'favorites_page.dart';
-import '../pages/device_feature_page.dart';
 
 class ResponsiveShell extends StatefulWidget {
   final Widget homePage;
@@ -35,8 +39,18 @@ class _ResponsiveShellState extends State<ResponsiveShell> {
     ];
   }
 
+  Widget _favoriteNavIcon({required bool selected, required int count}) {
+    return Badge.count(
+      count: count,
+      isLabelVisible: count > 0,
+      child: Icon(selected ? Icons.favorite : Icons.favorite_border),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final int favoriteCount = context.watch<CourseController>().favoriteCount;
+
     return LayoutBuilder(
       builder: (context, constraints) {
         final bool expanded = constraints.maxWidth >= 840;
@@ -51,28 +65,34 @@ class _ResponsiveShellState extends State<ResponsiveShell> {
                     setState(() => selectedIndex = index);
                   },
                   labelType: NavigationRailLabelType.all,
-                  destinations: const [
-                    NavigationRailDestination(
+                  destinations: [
+                    const NavigationRailDestination(
                       icon: Icon(Icons.home_outlined),
                       selectedIcon: Icon(Icons.home),
                       label: Text('Home'),
                     ),
-                    NavigationRailDestination(
+                    const NavigationRailDestination(
                       icon: Icon(Icons.menu_book_outlined),
                       selectedIcon: Icon(Icons.menu_book),
                       label: Text('Courses'),
                     ),
                     NavigationRailDestination(
-                      icon: Icon(Icons.favorite_border),
-                      selectedIcon: Icon(Icons.favorite),
-                      label: Text('Favorit'),
+                      icon: _favoriteNavIcon(
+                        selected: false,
+                        count: favoriteCount,
+                      ),
+                      selectedIcon: _favoriteNavIcon(
+                        selected: true,
+                        count: favoriteCount,
+                      ),
+                      label: const Text('Favorit'),
                     ),
-                    NavigationRailDestination(
+                    const NavigationRailDestination(
                       icon: Icon(Icons.person_outline),
                       selectedIcon: Icon(Icons.person),
                       label: Text('Profile'),
                     ),
-                    NavigationRailDestination(
+                    const NavigationRailDestination(
                       icon: Icon(Icons.camera_alt_outlined),
                       selectedIcon: Icon(Icons.camera_alt),
                       label: Text('Perangkat'),
@@ -95,28 +115,31 @@ class _ResponsiveShellState extends State<ResponsiveShell> {
             onDestinationSelected: (index) {
               setState(() => selectedIndex = index);
             },
-            destinations: const [
-              NavigationDestination(
+            destinations: [
+              const NavigationDestination(
                 icon: Icon(Icons.home_outlined),
                 selectedIcon: Icon(Icons.home),
                 label: 'Home',
               ),
-              NavigationDestination(
+              const NavigationDestination(
                 icon: Icon(Icons.menu_book_outlined),
                 selectedIcon: Icon(Icons.menu_book),
                 label: 'Courses',
               ),
               NavigationDestination(
-                icon: Icon(Icons.favorite_border),
-                selectedIcon: Icon(Icons.favorite),
+                icon: _favoriteNavIcon(selected: false, count: favoriteCount),
+                selectedIcon: _favoriteNavIcon(
+                  selected: true,
+                  count: favoriteCount,
+                ),
                 label: 'Favorit',
               ),
-              NavigationDestination(
+              const NavigationDestination(
                 icon: Icon(Icons.person_outline),
                 selectedIcon: Icon(Icons.person),
                 label: 'Profile',
               ),
-              NavigationDestination(
+              const NavigationDestination(
                 icon: Icon(Icons.camera_alt_outlined),
                 selectedIcon: Icon(Icons.camera_alt),
                 label: 'Perangkat',

@@ -41,7 +41,7 @@ class DetailPage extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(course.code),
+        title: Text('Course Explorer v2 • ${course.code}'),
         actions: [
           IconButton(
             tooltip: isFavorite ? 'Hapus dari Favorit' : 'Tambah ke Favorit',

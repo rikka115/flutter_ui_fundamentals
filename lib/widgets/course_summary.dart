@@ -74,7 +74,11 @@ class CourseSummary extends StatelessWidget {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Container(
                           padding: const EdgeInsets.symmetric(
@@ -105,7 +109,6 @@ class CourseSummary extends StatelessWidget {
                             ],
                           ),
                         ),
-                        const Spacer(),
                         if (favorites.isNotEmpty)
                           TextButton(
                             onPressed: () => context

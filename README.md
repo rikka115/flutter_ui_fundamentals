@@ -1,4 +1,4 @@
-# Course Data Manager (Pertemuan 7)
+
 ## RESTful API, Backend Services & Database Integration
 
 Aplikasi Flutter **Course Data Manager** (pengembangan lanjutan dari Course Explorer v2) yang menghubungkan aplikasi dengan layanan REST API, Backend Service, dan Database Supabase PostgreSQL secara terstruktur.
@@ -113,6 +113,45 @@ WHERE email = 'email-admin@example.com';
 ```
 
 Logout lalu login kembali setelah role berubah. Pengujian push notification membutuhkan perangkat yang sudah terdaftar pada Firebase.
+
+---
+
+### Worksheet 6: Arsitektur & Dependency Direction (Course Explorer v2)
+
+- **Mahasiswa**: Kadek Rica Cahyani (`2415051026`)
+- **Dokumentasi Debugging**: [`docs/debugging_state_ws06.md`](docs/debugging_state_ws06.md)
+
+#### Alur Arah Dependency
+```text
+Screen / Widget (lib/screens/, lib/widgets/)
+        │  context.watch / context.read / Consumer
+        ▼
+Provider / State Holder (lib/providers/ — CourseController, CourseProvider, ProfileProvider)
+        │  repository.getCourses()
+        ▼
+Repository (lib/repositories/ — LocalCourseRepository, CourseRepository)
+        │  service.loadCourses() / dataSource.getCourses()
+        ▼
+Service / Data Source (lib/services/ — CourseService, CourseSupabaseService, CourseApiService)
+        │  rootBundle / HTTP / Supabase SDK -> Course.fromJson()
+        ▼
+Model (lib/models/ — Course)
+```
+
+#### Tanggung Jawab Setiap Folder di `lib/`
+| Folder | Tanggung Jawab | Contoh File |
+|---|---|---|
+| `lib/models/` | Mendefinisikan struktur data domain dan mapping JSON (`fromJson`/`toJson`). | `course.dart` |
+| `lib/services/` | Mengakses sumber data eksternal/lokal (JSON asset via `rootBundle`, REST API, Supabase, perangkat) tanpa ketergantungan UI. | `course_service.dart`, `course_supabase_service.dart`, `course_api_service.dart` |
+| `lib/repositories/` | Lapisan abstraksi antara Provider dan Service agar sumber data mudah diganti atau diuji. | `course_repository.dart` (`LocalCourseRepository`, `CourseRepository`) |
+| `lib/providers/` | Mengelola state aplikasi (`ChangeNotifier`), shared favorites, pencarian/filter, serta async state (`isLoading`, `error`). | `course_controller.dart`, `course_provider.dart`, `profile_provider.dart` |
+| `lib/screens/` | Menampilkan halaman utama aplikasi, navigasi responsif, dan menyusun widget sesuai state. | `home_screen.dart`, `detail_page.dart`, `favorites_page.dart`, `profile_screen.dart`, `responsive_shell.dart` |
+| `lib/widgets/` | Komponen UI reusable yang terpisah dari logika bisnis/akses data. | `student_header.dart`, `summary_card.dart`, `model_course_card.dart`, `course_summary.dart`, `course_list_section.dart`, `course_card.dart` |
+
+#### Hasil Audit Arsitektur & Dependency Direction (Poin 69–71)
+1. **Poin 69 (`rootBundle` & `jsonDecode` di UI / Provider)**: **Lulus** — tidak ada pemanggilan `rootBundle` maupun `jsonDecode` di `lib/screens/`, `lib/widgets/`, maupun `lib/providers/`. Seluruh pembacaan `assets/data/student_data.json` dan `jsonDecode` berada di `lib/services/course_service.dart`.
+2. **Poin 70 (Bebas UI di `CourseService`)**: **Lulus** — `lib/services/course_service.dart` hanya mengimpor `dart:convert`, `package:flutter/services.dart`, dan model `Course` (tanpa `material.dart`, `widgets.dart`, maupun `BuildContext`).
+3. **Poin 71 (Bebas `BuildContext` & UI Import di Provider)**: **Lulus (diperbaiki)** — tidak ada provider di `lib/providers/` yang menyimpan `BuildContext`, dan import `package:flutter/material.dart` pada `lib/providers/course_provider.dart` telah diganti ke `package:flutter/foundation.dart` agar seluruh provider murni bebas dari lapisan UI.
 
 ---
 

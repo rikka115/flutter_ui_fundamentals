@@ -449,24 +449,17 @@ class _HomePageState extends State<HomePage> {
                     ? 2.4
                     : 3.2,
                 children: [
-                  Consumer<CourseController>(
-                    builder: (context, controller, _) {
-                      return SummaryCard(
-                        title: 'Total Course',
-                        value: controller.courses.length.toString(),
-                        icon: Icons.menu_book,
-                      );
-                    },
+                  SummaryCard(
+                    title: 'Total Course',
+                    value: context
+                        .read<CourseController>()
+                        .courses
+                        .length
+                        .toString(),
+                    icon: Icons.menu_book,
                   ),
-                  Consumer<CourseController>(
-                    builder: (context, controller, _) {
-                      return SummaryCard(
-                        title: 'Favorit',
-                        value: controller.favoriteCount.toString(),
-                        icon: Icons.favorite,
-                      );
-                    },
-                  ),
+                  // Tahap 7: Widget terpisah dengan context.watch<CourseController>()
+                  const FavoriteCountCard(),
                   const SummaryCard(
                     title: 'Platform',
                     value: 'Flutter & Backend',
@@ -604,27 +597,16 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
               const SizedBox(height: 24),
-              // Tahap 6: Menggunakan Provider (ChangeNotifierProvider, Consumer, context.watch, context.read)
+              // Tahap 7: context.watch(), context.read(), dan Consumer<CourseController>
               Text(
-                'CourseController (Provider)',
+                'CourseController (watch, read, Consumer)',
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
                   color: const Color(0xFF1E3A8A),
                   fontWeight: FontWeight.w700,
                 ),
               ),
               const SizedBox(height: 8),
-              Consumer<CourseController>(
-                builder: (context, controller, _) {
-                  return CourseSummary(
-                    favorites: controller.favorites,
-                    totalCourses: controller.courses.length,
-                    onFavoriteChanged: (code) =>
-                        context.read<CourseController>().toggleFavorite(code),
-                    onClearFavorites: () =>
-                        context.read<CourseController>().clearFavorites(),
-                  );
-                },
-              ),
+              const CourseSummary(),
               const SizedBox(height: 12),
               Card(
                 child: Padding(
@@ -698,16 +680,7 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
               const SizedBox(height: 12),
-              Consumer<CourseController>(
-                builder: (context, controller, _) {
-                  return CourseList(
-                    courses: controller.filteredCourses,
-                    favorites: controller.favorites,
-                    onFavoriteChanged: (code) =>
-                        context.read<CourseController>().toggleFavorite(code),
-                  );
-                },
-              ),
+              const CourseList(),
               const SizedBox(height: 24),
               Text(
                 'Materi yang dipelajari',
@@ -788,19 +761,27 @@ class _HomePageState extends State<HomePage> {
   }
 }
 
-class CourseSummary extends StatelessWidget {
-  final Set<String> favorites;
-  final int totalCourses;
-  final ValueChanged<String> onFavoriteChanged;
-  final VoidCallback? onClearFavorites;
+/// Tahap 7: Widget kecil terpisah yang menggunakan context.watch<CourseController>()
+/// khusus untuk menampilkan jumlah favorit.
+class FavoriteCountCard extends StatelessWidget {
+  const FavoriteCountCard({super.key});
 
-  const CourseSummary({
-    super.key,
-    required this.favorites,
-    required this.totalCourses,
-    required this.onFavoriteChanged,
-    this.onClearFavorites,
-  });
+  @override
+  Widget build(BuildContext context) {
+    final int favoriteCount = context.watch<CourseController>().favoriteCount;
+    debugPrint('Rebuild FavoriteCount (watch): $favoriteCount');
+    return SummaryCard(
+      title: 'Favorit',
+      value: favoriteCount.toString(),
+      icon: Icons.favorite,
+    );
+  }
+}
+
+/// Tahap 7: Menggunakan Consumer<CourseController> hanya pada bagian kecil UI
+/// (badge jumlah favorit dan chip ringkasan) agar area rebuild terbatas.
+class CourseSummary extends StatelessWidget {
+  const CourseSummary({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -831,7 +812,7 @@ class CourseSummary extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'CourseSummary (Child 1)',
+                        'CourseSummary',
                         style: Theme.of(context).textTheme.titleMedium
                             ?.copyWith(
                               color: const Color(0xFF1E3A8A),
@@ -839,7 +820,7 @@ class CourseSummary extends StatelessWidget {
                             ),
                       ),
                       Text(
-                        '${favorites.length} dari $totalCourses course difavoritkan • $studentName ($studentId)',
+                        '$studentName ($studentId)',
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
@@ -847,44 +828,96 @@ class CourseSummary extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (favorites.isNotEmpty && onClearFavorites != null)
-                  TextButton(
-                    onPressed: onClearFavorites,
-                    child: const Text('Reset'),
-                  ),
               ],
             ),
-            if (favorites.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: favorites
-                    .map(
-                      (code) => InputChip(
-                        avatar: const Icon(
-                          Icons.favorite_rounded,
-                          size: 16,
-                          color: Color(0xFFDC2626),
+            const SizedBox(height: 12),
+            // Consumer dibatasi hanya pada badge status favorit & daftar chip
+            Consumer<CourseController>(
+              builder: (context, controller, _) {
+                debugPrint('Rebuild Consumer badge: ${controller.favoriteCount}');
+                final favorites = controller.favorites;
+                final totalCourses = controller.courses.length;
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFEF2F2),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.favorite_rounded,
+                                size: 14,
+                                color: Color(0xFFDC2626),
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                '${controller.favoriteCount} dari $totalCourses course difavoritkan',
+                                style: const TextStyle(
+                                  color: Color(0xFFDC2626),
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                        label: Text(code),
-                        backgroundColor: const Color(0xFFFEF2F2),
-                        side: BorderSide.none,
-                        onDeleted: () => onFavoriteChanged(code),
-                        deleteButtonTooltipMessage: 'Hapus dari favorit',
+                        const Spacer(),
+                        if (favorites.isNotEmpty)
+                          TextButton(
+                            onPressed: () => context
+                                .read<CourseController>()
+                                .clearFavorites(),
+                            child: const Text('Reset'),
+                          ),
+                      ],
+                    ),
+                    if (favorites.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: favorites
+                            .map(
+                              (code) => InputChip(
+                                avatar: const Icon(
+                                  Icons.favorite_rounded,
+                                  size: 16,
+                                  color: Color(0xFFDC2626),
+                                ),
+                                label: Text(code),
+                                backgroundColor: const Color(0xFFFEF2F2),
+                                side: BorderSide.none,
+                                onDeleted: () => context
+                                    .read<CourseController>()
+                                    .toggleFavorite(code),
+                                deleteButtonTooltipMessage: 'Hapus dari favorit',
+                              ),
+                            )
+                            .toList(),
                       ),
-                    )
-                    .toList(),
-              ),
-            ] else ...[
-              const SizedBox(height: 10),
-              Text(
-                'Belum ada course favorit. Tekan ikon hati pada CourseCard di bawah untuk mengubah state di parent.',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ],
+                    ] else ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        'Belum ada course favorit. Tekan ikon hati pada CourseCard untuk menandai favorit.',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ],
+                );
+              },
+            ),
           ],
         ),
       ),
@@ -893,19 +926,14 @@ class CourseSummary extends StatelessWidget {
 }
 
 class CourseList extends StatelessWidget {
-  final List<Course> courses;
-  final Set<String> favorites;
-  final ValueChanged<String> onFavoriteChanged;
-
-  const CourseList({
-    super.key,
-    required this.courses,
-    required this.favorites,
-    required this.onFavoriteChanged,
-  });
+  const CourseList({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final controller = context.watch<CourseController>();
+    final courses = controller.filteredCourses;
+    debugPrint('Rebuild CourseList: ${courses.length} items');
+
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -913,7 +941,7 @@ class CourseList extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'CourseList & CourseCard (Child 2)',
+              'CourseList & CourseCard',
               style: Theme.of(context).textTheme.titleMedium?.copyWith(
                 color: const Color(0xFF1E3A8A),
                 fontWeight: FontWeight.w700,
@@ -921,7 +949,7 @@ class CourseList extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             Text(
-              'Stateless child: menerima status isFavorite dari parent dan mengirim aksi lewat callback onFavoriteChanged.',
+              'Aksi tombol favorit memanggil context.read<CourseController>().toggleFavorite().',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
@@ -941,7 +969,7 @@ class CourseList extends StatelessWidget {
               )
             else
               ...courses.map((course) {
-                final bool isFavorite = favorites.contains(course.code);
+                final bool isFavorite = controller.isFavorite(course.code);
                 return Padding(
                   padding: EdgeInsets.only(
                     bottom: course == courses.last ? 0 : 10,
@@ -951,8 +979,12 @@ class CourseList extends StatelessWidget {
                     child: CourseCard(
                       course: course,
                       isFavorite: isFavorite,
-                      onFavorite: () => onFavoriteChanged(course.code),
-                      onTap: () => onFavoriteChanged(course.code),
+                      onFavorite: () => context
+                          .read<CourseController>()
+                          .toggleFavorite(course.code),
+                      onTap: () => context
+                          .read<CourseController>()
+                          .toggleFavorite(course.code),
                     ),
                   ),
                 );

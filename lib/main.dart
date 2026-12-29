@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app_keys.dart';
 import 'config/supabase_config.dart';
+import 'controllers/course_controller.dart';
 import 'models/course.dart';
 import 'pages/login_page.dart';
 import 'providers/profile_provider.dart';
@@ -346,34 +347,14 @@ class _HomePageState extends State<HomePage> {
   // Tahap 1: Contoh Local State sederhana menggunakan setState()
   bool _showCourseSummary = false;
 
-  // Tahap 4: ValueNotifier sebagai pengelola state favorit tanpa setState()
-  final ValueNotifier<Set<String>> _favoritesNotifier =
-      ValueNotifier<Set<String>>({});
-
-  static const List<Course> _fallbackCourses = [
-    Course(
-      code: 'PTI101',
-      title: 'Pemrograman Mobile Flutter',
-      credits: 3,
-      status: 'active',
-    ),
-    Course(
-      code: 'PTI204',
-      title: 'Struktur Data & Algoritma',
-      credits: 3,
-      status: 'done',
-    ),
-    Course(
-      code: 'PTI308',
-      title: 'Arsitektur Perangkat Lunak',
-      credits: 2,
-      status: 'planned',
-    ),
-  ];
+  // Tahap 5: ChangeNotifier untuk state course (daftar, favorit, dan filter)
+  final CourseController _courseController = CourseController();
+  final TextEditingController _searchController = TextEditingController();
 
   @override
   void dispose() {
-    _favoritesNotifier.dispose();
+    _searchController.dispose();
+    _courseController.dispose();
     super.dispose();
   }
 
@@ -383,20 +364,9 @@ class _HomePageState extends State<HomePage> {
     });
   }
 
-  void _onFavoriteChanged(String courseCode) {
-    final updatedFavorites = Set<String>.from(_favoritesNotifier.value);
-    if (!updatedFavorites.add(courseCode)) {
-      updatedFavorites.remove(courseCode);
-    }
-    _favoritesNotifier.value = Set<String>.unmodifiable(updatedFavorites);
-  }
-
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<CourseProvider>();
-    final List<Course> displayedCourses = provider.courses.isNotEmpty
-        ? provider.courses
-        : _fallbackCourses;
     final int totalCredits = provider.courses.fold(
       0,
       (sum, course) => sum + course.credits,
@@ -479,17 +449,22 @@ class _HomePageState extends State<HomePage> {
                     ? 2.4
                     : 3.2,
                 children: [
-                  SummaryCard(
-                    title: 'Total Course',
-                    value: displayedCourses.length.toString(),
-                    icon: Icons.menu_book,
+                  ListenableBuilder(
+                    listenable: _courseController,
+                    builder: (context, _) {
+                      return SummaryCard(
+                        title: 'Total Course',
+                        value: _courseController.courses.length.toString(),
+                        icon: Icons.menu_book,
+                      );
+                    },
                   ),
-                  ValueListenableBuilder<Set<String>>(
-                    valueListenable: _favoritesNotifier,
-                    builder: (context, favorites, _) {
+                  ListenableBuilder(
+                    listenable: _courseController,
+                    builder: (context, _) {
                       return SummaryCard(
                         title: 'Favorit',
-                        value: favorites.length.toString(),
+                        value: _courseController.favoriteCount.toString(),
                         icon: Icons.favorite,
                       );
                     },
@@ -631,35 +606,101 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
               const SizedBox(height: 24),
-              // Tahap 4: ValueNotifier & ValueListenableBuilder
-              // Hanya subtree yang dibungkus ValueListenableBuilder yang di-rebuild
-              // saat _favoritesNotifier.value berubah (tanpa setState di parent).
+              // Tahap 5: ChangeNotifier untuk State Course (CourseController + ListenableBuilder)
+              // Mengelola daftar course, favorit, dan pencarian/filter tanpa setState() di parent.
               Text(
-                'ValueNotifier & ValueListenableBuilder',
+                'CourseController (ChangeNotifier)',
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
                   color: const Color(0xFF1E3A8A),
                   fontWeight: FontWeight.w700,
                 ),
               ),
               const SizedBox(height: 8),
-              ValueListenableBuilder<Set<String>>(
-                valueListenable: _favoritesNotifier,
-                builder: (context, favorites, _) {
+              ListenableBuilder(
+                listenable: _courseController,
+                builder: (context, _) {
                   return CourseSummary(
-                    favorites: favorites,
-                    totalCourses: displayedCourses.length,
-                    onFavoriteChanged: _onFavoriteChanged,
+                    favorites: _courseController.favorites,
+                    totalCourses: _courseController.courses.length,
+                    onFavoriteChanged: _courseController.toggleFavorite,
+                    onClearFavorites: _courseController.clearFavorites,
                   );
                 },
               ),
               const SizedBox(height: 12),
-              ValueListenableBuilder<Set<String>>(
-                valueListenable: _favoritesNotifier,
-                builder: (context, favorites, _) {
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: ListenableBuilder(
+                    listenable: _courseController,
+                    builder: (context, _) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          TextField(
+                            controller: _searchController,
+                            onChanged: _courseController.setSearchQuery,
+                            decoration: InputDecoration(
+                              hintText: 'Cari judul, kode, atau status course...',
+                              prefixIcon: const Icon(Icons.search_rounded),
+                              suffixIcon: _courseController.searchQuery.isNotEmpty
+                                  ? IconButton(
+                                      tooltip: 'Hapus pencarian',
+                                      icon: const Icon(Icons.close_rounded),
+                                      onPressed: () {
+                                        _searchController.clear();
+                                        _courseController.setSearchQuery('');
+                                      },
+                                    )
+                                  : null,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              FilterChip(
+                                avatar: Icon(
+                                  _courseController.onlyFavorites
+                                      ? Icons.favorite_rounded
+                                      : Icons.favorite_border_rounded,
+                                  size: 16,
+                                  color: _courseController.onlyFavorites
+                                      ? const Color(0xFFDC2626)
+                                      : null,
+                                ),
+                                label: const Text('Hanya Favorit'),
+                                selected: _courseController.onlyFavorites,
+                                onSelected: (_) =>
+                                    _courseController.toggleOnlyFavorites(),
+                              ),
+                              Text(
+                                'Menampilkan ${_courseController.filteredCourses.length} dari ${_courseController.courses.length} course',
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.onSurfaceVariant,
+                                    ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              ListenableBuilder(
+                listenable: _courseController,
+                builder: (context, _) {
                   return CourseList(
-                    courses: displayedCourses,
-                    favorites: favorites,
-                    onFavoriteChanged: _onFavoriteChanged,
+                    courses: _courseController.filteredCourses,
+                    favorites: _courseController.favorites,
+                    onFavoriteChanged: _courseController.toggleFavorite,
                   );
                 },
               ),
@@ -747,12 +788,14 @@ class CourseSummary extends StatelessWidget {
   final Set<String> favorites;
   final int totalCourses;
   final ValueChanged<String> onFavoriteChanged;
+  final VoidCallback? onClearFavorites;
 
   const CourseSummary({
     super.key,
     required this.favorites,
     required this.totalCourses,
     required this.onFavoriteChanged,
+    this.onClearFavorites,
   });
 
   @override
@@ -800,6 +843,11 @@ class CourseSummary extends StatelessWidget {
                     ],
                   ),
                 ),
+                if (favorites.isNotEmpty && onClearFavorites != null)
+                  TextButton(
+                    onPressed: onClearFavorites,
+                    child: const Text('Reset'),
+                  ),
               ],
             ),
             if (favorites.isNotEmpty) ...[
@@ -875,23 +923,36 @@ class CourseList extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 12),
-            ...courses.map((course) {
-              final bool isFavorite = favorites.contains(course.code);
-              return Padding(
-                padding: EdgeInsets.only(
-                  bottom: course == courses.last ? 0 : 10,
-                ),
-                child: SizedBox(
-                  height: 164,
-                  child: CourseCard(
-                    course: course,
-                    isFavorite: isFavorite,
-                    onFavorite: () => onFavoriteChanged(course.code),
-                    onTap: () => onFavoriteChanged(course.code),
+            if (courses.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                child: Center(
+                  child: Text(
+                    'Tidak ada course yang cocok dengan pencarian/filter.',
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
-              );
-            }),
+              )
+            else
+              ...courses.map((course) {
+                final bool isFavorite = favorites.contains(course.code);
+                return Padding(
+                  padding: EdgeInsets.only(
+                    bottom: course == courses.last ? 0 : 10,
+                  ),
+                  child: SizedBox(
+                    height: 164,
+                    child: CourseCard(
+                      course: course,
+                      isFavorite: isFavorite,
+                      onFavorite: () => onFavoriteChanged(course.code),
+                      onTap: () => onFavoriteChanged(course.code),
+                    ),
+                  ),
+                );
+              }),
           ],
         ),
       ),

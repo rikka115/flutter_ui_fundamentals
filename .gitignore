@@ -52,4 +52,11 @@ app.*.map.json
 .env.*
 *.secret
 *.key
+*.jks
+*.keystore
+key.properties
+**/key.properties
 service_role*
+
+# Temporary Flutter screenshots
+flutter_*.png

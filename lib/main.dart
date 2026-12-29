@@ -689,13 +689,62 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
               const SizedBox(height: 24),
-              // Tahap 7: context.watch(), context.read(), dan Consumer<CourseController>
-              Text(
-                'CourseController (watch, read, Consumer)',
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  color: const Color(0xFF1E3A8A),
-                  fontWeight: FontWeight.w700,
-                ),
+              // Tahap 7 & Tahap 11: Provider untuk Async State (loading, error, success)
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    'CourseController (Async State)',
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      color: const Color(0xFF1E3A8A),
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: () =>
+                            context.read<CourseController>().loadCourses(),
+                        icon: const Icon(Icons.refresh_rounded, size: 18),
+                        label: const Text('Muat Ulang'),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 38),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                        ),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () => context
+                            .read<CourseController>()
+                            .loadCourses(simulateError: true),
+                        icon: const Icon(
+                          Icons.error_outline_rounded,
+                          size: 18,
+                          color: Color(0xFFDC2626),
+                        ),
+                        label: const Text(
+                          'Simulasikan Error',
+                          style: TextStyle(color: Color(0xFFDC2626)),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          side: const BorderSide(color: Color(0xFFFECACA)),
+                          minimumSize: const Size(0, 38),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
               const SizedBox(height: 8),
               const CourseSummary(),
@@ -772,7 +821,8 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
               const SizedBox(height: 12),
-              const CourseList(),
+              // Tahap 11: Menampilkan 3 kondisi async state (isLoading, error, data berhasil)
+              const AsyncCourseSection(),
               const SizedBox(height: 24),
               Text(
                 'Materi yang dipelajari',
@@ -1029,6 +1079,105 @@ class CourseSummary extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// Tahap 11: Widget yang menampilkan 3 kondisi Async State dari CourseController:
+/// 1) isLoading == true -> CircularProgressIndicator
+/// 2) error != null     -> Pesan error + tombol Coba Lagi
+/// 3) Sukses            -> Daftar course (CourseList)
+class AsyncCourseSection extends StatelessWidget {
+  const AsyncCourseSection({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = context.watch<CourseController>();
+
+    if (controller.isLoading) {
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const CircularProgressIndicator(),
+              const SizedBox(height: 14),
+              Text(
+                'Memuat data course...',
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                  color: const Color(0xFF1E3A8A),
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '$studentName ($studentId)',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final errorMessage = controller.error;
+    if (errorMessage != null) {
+      return Card(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: Color(0xFFFECACA)),
+        ),
+        color: const Color(0xFFFEF2F2),
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.error_outline_rounded,
+                size: 40,
+                color: Color(0xFFDC2626),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'Gagal Memuat Data Course',
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  color: const Color(0xFF991B1B),
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                errorMessage,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: Color(0xFF7F1D1D),
+                  fontSize: 13,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '$studentName ($studentId)',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: const Color(0xFF991B1B),
+                ),
+              ),
+              const SizedBox(height: 14),
+              FilledButton.icon(
+                onPressed: () =>
+                    context.read<CourseController>().loadCourses(),
+                icon: const Icon(Icons.refresh_rounded, size: 18),
+                label: const Text('Coba Lagi'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return const CourseList();
   }
 }
 

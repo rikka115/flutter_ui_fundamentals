@@ -5,47 +5,22 @@ import 'package:flutter/foundation.dart';
 import '../models/course.dart';
 import '../repositories/course_repository.dart';
 
-/// Tahap 5 & Tahap 10: ChangeNotifier untuk mengelola state course secara terstruktur.
-/// Mengambil data hanya melalui LocalCourseRepository (tidak memanggil CourseService,
-/// rootBundle, maupun jsonDecode secara langsung).
+/// Tahap 5, 10, & 11: ChangeNotifier untuk mengelola state course dan async state
+/// (isLoading, error, serta loadCourses() dengan pola try-catch-finally).
+/// Mengambil data hanya melalui LocalCourseRepository.
 class CourseController extends ChangeNotifier {
   CourseController(this.repository);
 
   final LocalCourseRepository repository;
 
-  final List<Course> _courses = [
-    const Course(
-      code: 'PTI101',
-      title: 'Pemrograman Mobile Flutter',
-      credits: 3,
-      status: 'active',
-    ),
-    const Course(
-      code: 'PTI204',
-      title: 'Struktur Data & Algoritma',
-      credits: 3,
-      status: 'done',
-    ),
-    const Course(
-      code: 'PTI308',
-      title: 'Arsitektur Perangkat Lunak',
-      credits: 2,
-      status: 'planned',
-    ),
-    const Course(
-      code: 'PTI412',
-      title: 'Pengujian & Kualitas Aplikasi',
-      credits: 2,
-      status: 'active',
-    ),
-  ];
-
+  final List<Course> _courses = [];
   final Set<String> _favorites = {};
   String _searchQuery = '';
   bool _onlyFavorites = false;
+
+  // Tahap 11: Async state (loading & error)
   bool _isLoading = false;
-  bool _hasLoadedFromRepository = false;
-  String? _errorMessage;
+  String? _error;
 
   /// Daftar seluruh course (read-only).
   List<Course> get courses => List<Course>.unmodifiable(_courses);
@@ -62,9 +37,11 @@ class CourseController extends ChangeNotifier {
   /// Apakah filter hanya menampilkan course favorit.
   bool get onlyFavorites => _onlyFavorites;
 
+  /// Status proses async sedang berlangsung.
   bool get isLoading => _isLoading;
-  bool get hasLoadedFromRepository => _hasLoadedFromRepository;
-  String? get errorMessage => _errorMessage;
+
+  /// Pesan error jika loadCourses() gagal, atau null jika berhasil.
+  String? get error => _error;
 
   /// Daftar course hasil filter pencarian dan filter favorit (read-only).
   List<Course> get filteredCourses {
@@ -81,27 +58,34 @@ class CourseController extends ChangeNotifier {
     return List<Course>.unmodifiable(result);
   }
 
-  /// Tahap 10: Memuat daftar course melalui Repository Pattern (repository.getCourses()).
-  Future<void> loadCourses({bool forceReload = false}) async {
-    if (_isLoading || (_hasLoadedFromRepository && !forceReload)) return;
+  /// Tahap 11: Memuat daftar course secara async melalui Repository Pattern
+  /// dengan alur isLoading -> try (repository.getCourses) -> catch -> finally.
+  Future<void> loadCourses({bool simulateError = false}) async {
+    if (_isLoading) return;
 
     _isLoading = true;
-    _errorMessage = null;
+    _error = null;
     notifyListeners();
 
     try {
+      // Jeda singkat agar state loading (CircularProgressIndicator) mudah diamati
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+
+      if (simulateError) {
+        throw Exception('Simulasi error: gagal memuat data course.');
+      }
+
       final List<Course> result = await repository.getCourses();
       _courses
         ..clear()
         ..addAll(result);
-      _hasLoadedFromRepository = true;
       debugPrint(
         'CourseController menerima ${result.length} course dari Repository: '
         '${result.map((c) => '${c.code} (${c.title})').join(', ')}',
       );
-    } on Object catch (error) {
-      _errorMessage = error.toString();
-      debugPrint('CourseController gagal memuat courses dari Repository: $error');
+    } catch (e) {
+      _error = e.toString();
+      debugPrint('CourseController error saat loadCourses: $_error');
     } finally {
       _isLoading = false;
       notifyListeners();

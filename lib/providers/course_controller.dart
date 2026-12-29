@@ -5,9 +5,9 @@ import 'package:flutter/foundation.dart';
 import '../models/course.dart';
 import '../repositories/course_repository.dart';
 
-/// Tahap 5, 10, & 11: ChangeNotifier untuk mengelola state course dan async state
+/// Tahap 5, 10, 11, & 12: ChangeNotifier untuk mengelola state course dan async state
 /// (isLoading, error, serta loadCourses() dengan pola try-catch-finally).
-/// Mengambil data hanya melalui LocalCourseRepository.
+/// Berada di folder lib/providers/ berdampingan dengan CourseProvider & ProfileProvider.
 class CourseController extends ChangeNotifier {
   CourseController(this.repository);
 
